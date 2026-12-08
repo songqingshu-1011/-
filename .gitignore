@@ -1,0 +1,27 @@
+# Build output
+Output/
+Listing/
+*.o
+*.obj
+*.crf
+*.d
+*.lnp
+*.htm
+*.sct
+*.map
+*.lst
+*.dep
+*.axf
+*.hex
+*.bin
+*.log
+*.build_log.htm
+
+# IDE / OS generated files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+Thumbs.db
+.DS_Store
