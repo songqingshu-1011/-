@@ -502,6 +502,16 @@
               <FileType>5</FileType>
               <FilePath>..\..\User\led\bsp_rgb_led.h</FilePath>
             </File>
+            <File>
+              <FileName>bsp_key.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\keycrl\bsp_key.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_key.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\keycrl\bsp_key.h</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>

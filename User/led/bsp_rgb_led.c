@@ -26,9 +26,9 @@ void RGB_LED_Init(void)
 /**
   * @brief  设置 RGB LED 颜色
   * @param  color: RGB_COLOR_R/G/B 按位或组合的结果，例如：
-  *                RGB_COLOR_R                 只亮红灯
-  *                RGB_COLOR_R | RGB_COLOR_G   红+绿 = 黄
-  *                RGB_COLOR_WHITE             红+绿+蓝 = 白
+  *                RGB_COLOR_R         只亮红灯
+  *                RGB_COLOR_RG        红+绿
+  *                RGB_COLOR_WHITE     红+绿+蓝 = 白
   * @retval 无
   */
 void RGB_LED_SetColor(uint8_t color)

@@ -17,9 +17,10 @@
  *
  *   因此：输出低电平 = 点亮，输出高电平 = 熄灭。
  *
- * 加法混色说明：
- *   红 + 绿 = 黄      红 + 蓝 = 品红(洋红)
- *   绿 + 蓝 = 青      红 + 绿 + 蓝 = 白
+ * 组合说明（按点亮的灯命名，不做颜色名称换算）：
+ *   逐个亮：红(R) / 绿(G) / 蓝(B)
+ *   两两结合：红+绿(RG) / 红+蓝(RB) / 绿+蓝(GB)
+ *   三色全亮：红+绿+蓝 = 白(WHITE)
  * ------------------------------------------------------------------
  */
 
@@ -53,11 +54,11 @@
 #define RGB_COLOR_G             ((uint8_t)0x02)
 #define RGB_COLOR_B             ((uint8_t)0x04)
 
-/* 常用混色 */
-#define RGB_COLOR_YELLOW        ((uint8_t)(RGB_COLOR_R | RGB_COLOR_G))               /* 红 + 绿 = 黄   */
-#define RGB_COLOR_MAGENTA       ((uint8_t)(RGB_COLOR_R | RGB_COLOR_B))               /* 红 + 蓝 = 品红 */
-#define RGB_COLOR_CYAN          ((uint8_t)(RGB_COLOR_G | RGB_COLOR_B))               /* 绿 + 蓝 = 青   */
-#define RGB_COLOR_WHITE         ((uint8_t)(RGB_COLOR_R | RGB_COLOR_G | RGB_COLOR_B)) /* 三色全亮 = 白  */
+/* 两两结合（按实际点亮的灯组合命名） */
+#define RGB_COLOR_RG            ((uint8_t)(RGB_COLOR_R | RGB_COLOR_G))               /* 红 + 绿 */
+#define RGB_COLOR_RB            ((uint8_t)(RGB_COLOR_R | RGB_COLOR_B))               /* 红 + 蓝 */
+#define RGB_COLOR_GB            ((uint8_t)(RGB_COLOR_G | RGB_COLOR_B))               /* 绿 + 蓝 */
+#define RGB_COLOR_WHITE         ((uint8_t)(RGB_COLOR_R | RGB_COLOR_G | RGB_COLOR_B)) /* 红 + 绿 + 蓝 = 白 */
 
 /* 函数声明 */
 void RGB_LED_Init(void);

@@ -1,22 +1,15 @@
 #include "beep.h"
-#include "delay.h"
 
 /*
- * SOS 摩尔斯电码节奏, 1 个时间单位 = 150 ms:
- *   短音 (dot)  = 1 单位 = 150 ms
- *   长音 (dash) = 3 单位 = 450 ms
- *   音与音之间间隔       = 1 单位 = 150 ms
- *   字母 (S/O/S) 之间间隔 = 3 单位 = 450 ms
- *   两遍 SOS 之间间隔     = 7 单位 = 1050 ms
+ * 蜂鸣器开关控制（NPN 三极管 Q4 驱动，PA8 高电平响、低电平静音）
+ * 只做持续开 / 关，不播放任何提示音。
  */
-#define BEEP_DOT_ON_MS        150U
-#define BEEP_DASH_ON_MS       450U
-#define BEEP_INTRA_GAP_MS     150U
-#define BEEP_LETTER_GAP_MS    450U
-#define BEEP_REPEAT_GAP_MS    1050U
+
+/* 模块内部记录的蜂鸣器开关状态：0 = 静音, 1 = 响 */
+static uint8_t s_beep_state = 0U;
 
 /**
-  * @brief  初始化蜂鸣器控制引脚 PA8 (推挽输出, 默认静音)
+  * @brief  初始化蜂鸣器控制引脚 PA8（推挽输出，默认静音）
   * @param  无
   * @retval 无
   */
@@ -31,19 +24,21 @@ void BEEP_Init(void)
     GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
     GPIO_Init(BEEP_GPIO_PORT, &GPIO_InitStructure);
 
-    /* S8550 PNP 驱动: 输出高电平关闭蜂鸣器 */
+    /* NPN 驱动：输出低电平使 Q4 截止，蜂鸣器静音 */
+    s_beep_state = 0U;
     BEEP_OFF();
 }
 
 /**
-  * @brief  逻辑控制: 1 = 响, 0 = 静音
-  *         S8550 PNP 驱动会反相, 这里已完成极性转换
-  * @param  state: 1 响, 0 静音
+  * @brief  设置蜂鸣器开关状态
+  * @param  state: 1 = 响, 0 = 静音
   * @retval 无
   */
 void BEEP_Set(uint8_t state)
 {
-    if (state != 0U)
+    s_beep_state = (state != 0U) ? 1U : 0U;
+
+    if (s_beep_state != 0U)
     {
         BEEP_ON();
     }
@@ -54,47 +49,21 @@ void BEEP_Set(uint8_t state)
 }
 
 /**
-  * @brief  发一个音: 响 on_ms 毫秒, 然后停 off_ms 毫秒
-  * @param  on_ms:  响的时长
-  * @param  off_ms: 之后的静音时长
-  * @retval 无
-  */
-void BEEP_Tone(uint16_t on_ms, uint16_t off_ms)
-{
-    BEEP_Set(1U);
-    Delay_ms(on_ms);
-    BEEP_Set(0U);
-    Delay_ms(off_ms);
-}
-
-/**
-  * @brief  播放标准 SOS 求救信号: 三短 + 三长 + 三短 (... --- ...)
-  *         播完后停顿, 然后循环重复
+  * @brief  翻转蜂鸣器开关状态（供 K2 按键调用）
   * @param  无
   * @retval 无
   */
-void BEEP_SOS(void)
+void BEEP_Toggle(void)
 {
-    uint8_t i;
+    BEEP_Set(s_beep_state == 0U ? 1U : 0U);
+}
 
-    /* S: 三个短音 */
-    for (i = 0U; i < 3U; i++)
-    {
-        BEEP_Tone(BEEP_DOT_ON_MS, BEEP_INTRA_GAP_MS);
-    }
-    Delay_ms(BEEP_LETTER_GAP_MS - BEEP_INTRA_GAP_MS);
-
-    /* O: 三个长音 */
-    for (i = 0U; i < 3U; i++)
-    {
-        BEEP_Tone(BEEP_DASH_ON_MS, BEEP_INTRA_GAP_MS);
-    }
-    Delay_ms(BEEP_LETTER_GAP_MS - BEEP_INTRA_GAP_MS);
-
-    /* S: 三个短音 */
-    for (i = 0U; i < 3U; i++)
-    {
-        BEEP_Tone(BEEP_DOT_ON_MS, BEEP_INTRA_GAP_MS);
-    }
-    Delay_ms(BEEP_REPEAT_GAP_MS - BEEP_INTRA_GAP_MS);
+/**
+  * @brief  获取当前蜂鸣器开关状态
+  * @param  无
+  * @retval 1 = 当前响, 0 = 当前静音
+  */
+uint8_t BEEP_GetState(void)
+{
+    return s_beep_state;
 }
