@@ -19,6 +19,6 @@
 
 void BEEP_Init(void);
 void BEEP_Tone(uint16_t on_ms, uint16_t off_ms);
-void BEEP_TwoShortOneLong(void);
+void BEEP_SOS(void);
 
 #endif /* __BEEP_H */

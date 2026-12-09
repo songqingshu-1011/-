@@ -1,11 +1,19 @@
 #include "beep.h"
 #include "delay.h"
 
-/* Timing constants for the "two short, one long" pattern (milliseconds). */
-#define BEEP_SHORT_ON_MS     100U
-#define BEEP_SHORT_OFF_MS    150U
-#define BEEP_LONG_ON_MS      600U
-#define BEEP_LONG_OFF_MS     1000U
+/*
+ * SOS Morse code timing (milliseconds):
+ *   dot      = 150 ms
+ *   dash     = 450 ms (3 dots)
+ *   intra gap = 150 ms (between dot/dash)
+ *   letter gap = 450 ms (between S / O / S)
+ *   repeat gap = 1050 ms (between SOS messages)
+ */
+#define BEEP_DOT_ON_MS        150U
+#define BEEP_DASH_ON_MS       450U
+#define BEEP_INTRA_GAP_MS     150U
+#define BEEP_LETTER_GAP_MS    450U
+#define BEEP_REPEAT_GAP_MS    1050U
 
 /**
   * @brief  Initialize PA8 as the buzzer control pin.
@@ -42,13 +50,32 @@ void BEEP_Tone(uint16_t on_ms, uint16_t off_ms)
 }
 
 /**
-  * @brief  Play the pattern: short, short, long (then a pause).
+  * @brief  Play standard SOS: three short, three long, three short.
   * @param  None
   * @retval None
   */
-void BEEP_TwoShortOneLong(void)
+void BEEP_SOS(void)
 {
-    BEEP_Tone(BEEP_SHORT_ON_MS, BEEP_SHORT_OFF_MS);
-    BEEP_Tone(BEEP_SHORT_ON_MS, BEEP_SHORT_OFF_MS);
-    BEEP_Tone(BEEP_LONG_ON_MS,  BEEP_LONG_OFF_MS);
+    uint8_t i;
+
+    /* S: three short dots */
+    for (i = 0; i < 3; i++)
+    {
+        BEEP_Tone(BEEP_DOT_ON_MS, BEEP_INTRA_GAP_MS);
+    }
+    Delay_ms(BEEP_LETTER_GAP_MS - BEEP_INTRA_GAP_MS);
+
+    /* O: three long dashes */
+    for (i = 0; i < 3; i++)
+    {
+        BEEP_Tone(BEEP_DASH_ON_MS, BEEP_INTRA_GAP_MS);
+    }
+    Delay_ms(BEEP_LETTER_GAP_MS - BEEP_INTRA_GAP_MS);
+
+    /* S: three short dots */
+    for (i = 0; i < 3; i++)
+    {
+        BEEP_Tone(BEEP_DOT_ON_MS, BEEP_INTRA_GAP_MS);
+    }
+    Delay_ms(BEEP_REPEAT_GAP_MS - BEEP_INTRA_GAP_MS);
 }
