@@ -12,7 +12,7 @@
   *                       -> 红+绿 -> 红+蓝 -> 绿+蓝（两两结合）
   *                       -> 红+绿+蓝（白，三色全亮）
   *    2) K1 (PA0)  按下：切换 RGB 灯的整体亮 / 灭（全局开关）
-  *    3) K2 (PC13) 按下：切换蜂鸣器开 / 关（持续响 / 静音）
+  *    3) K2 (PC13) 按下：切换蜂鸣器 SOS 求救音（三短三长三短）开 / 关
   *
   *  硬件：RGB LED 共阳极、低电平点亮（R=PB5, G=PB0, B=PB1）；
   *        蜂鸣器由 NPN 三极管 Q4 驱动，PA8 高电平响、低电平静音；
@@ -80,6 +80,8 @@ int main(void)
         /* 灯被 K1 关闭时，只保持全灭并继续扫描按键 */
         if (led_enabled == 0U)
         {
+            Delay_ms(KEY_SCAN_SLICE_MS);
+            BEEP_SOS_Tick(KEY_SCAN_SLICE_MS);
             continue;
         }
 
@@ -106,17 +108,21 @@ int main(void)
             }
 
             Delay_ms(KEY_SCAN_SLICE_MS);
+            BEEP_SOS_Tick(KEY_SCAN_SLICE_MS);
             elapsed += KEY_SCAN_SLICE_MS;
         }
 
         if (led_enabled == 0U)
         {
+            Delay_ms(KEY_SCAN_SLICE_MS);
+            BEEP_SOS_Tick(KEY_SCAN_SLICE_MS);
             continue;
         }
 
         /* 切换到下一种颜色前先全灭一小会儿 */
         RGB_LED_Off();
         Delay_ms(RGB_GAP_MS);
+        BEEP_SOS_Tick(RGB_GAP_MS);
 
         step++;
         if (step >= RGB_DEMO_STEP_NUM)

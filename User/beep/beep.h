@@ -24,8 +24,14 @@
 #define BEEP_OFF()          GPIO_ResetBits(BEEP_GPIO_PORT, BEEP_GPIO_PIN)
 
 void BEEP_Init(void);
-void BEEP_Set(uint8_t state);     /* 1 = 响, 0 = 静音 */
+void BEEP_Set(uint8_t state);     /* 1 = 播放 SOS, 0 = 静音 */
 void BEEP_Toggle(void);           /* 翻转蜂鸣器开关状态 */
-uint8_t BEEP_GetState(void);      /* 返回 1 = 当前响, 0 = 当前静音 */
+uint8_t BEEP_GetState(void);      /* 返回 1 = SOS 开启, 0 = 静音 */
+
+/* SOS 节奏推进：在主循环每次 Delay_ms 之后调用，不阻塞其它功能 */
+void BEEP_SOS_Tick(uint16_t ms);
+
+/* 阻塞式播放一轮 SOS（... --- ...），播放完自动静音 */
+void BEEP_SOS(void);
 
 #endif /* __BEEP_H */
