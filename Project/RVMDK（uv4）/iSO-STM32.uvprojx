@@ -10,6 +10,7 @@
       <TargetName>代码模板</TargetName>
       <ToolsetNumber>0x4</ToolsetNumber>
       <ToolsetName>ARM-ADS</ToolsetName>
+      <pCCUsed>5050169::V5.05 update 2 (build 169)::ARMCC</pCCUsed>
       <uAC6>0</uAC6>
       <TargetOption>
         <TargetCommonOption>
@@ -339,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>STM32F10X_HD, USE_STDPERIPH_DRIVER</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\Libraries\CMSIS;..\..\User;..\..\User\beep;..\..\User\led;..\..\User\keycrl;..\..\Libraries\FWlib\inc</IncludePath>
+              <IncludePath>..\..\Libraries\CMSIS;..\..\User;..\..\User\app_ctrl;..\..\User\beep;..\..\User\beep_switch;..\..\User\bsp_key;..\..\User\bsp_key_exti;..\..\User\bsp_rgb_led;..\..\User\delay;..\..\User\rgb_demo;..\..\User\rgb_led;..\..\User\stm32f10x_conf;..\..\Libraries\FWlib\inc</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -446,17 +447,17 @@
             <File>
               <FileName>app_ctrl.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\app_ctrl.c</FilePath>
+              <FilePath>..\..\User\app_ctrl\app_ctrl.c</FilePath>
             </File>
             <File>
               <FileName>delay.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\delay.c</FilePath>
+              <FilePath>..\..\User\delay\delay.c</FilePath>
             </File>
             <File>
               <FileName>delay.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\delay.h</FilePath>
+              <FilePath>..\..\User\delay\delay.h</FilePath>
             </File>
             <File>
               <FileName>beep.c</FileName>
@@ -471,52 +472,52 @@
             <File>
               <FileName>bsp_rgb_led.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\led\bsp_rgb_led.c</FilePath>
+              <FilePath>..\..\User\bsp_rgb_led\bsp_rgb_led.c</FilePath>
             </File>
             <File>
               <FileName>bsp_rgb_led.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\led\bsp_rgb_led.h</FilePath>
+              <FilePath>..\..\User\bsp_rgb_led\bsp_rgb_led.h</FilePath>
             </File>
             <File>
               <FileName>bsp_key.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\keycrl\bsp_key.c</FilePath>
+              <FilePath>..\..\User\bsp_key\bsp_key.c</FilePath>
             </File>
             <File>
               <FileName>bsp_key.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\keycrl\bsp_key.h</FilePath>
+              <FilePath>..\..\User\bsp_key\bsp_key.h</FilePath>
             </File>
             <File>
               <FileName>rgb_demo.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\led\rgb_demo.h</FilePath>
+              <FilePath>..\..\User\rgb_demo\rgb_demo.h</FilePath>
             </File>
             <File>
               <FileName>rgb_demo.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\led\rgb_demo.c</FilePath>
+              <FilePath>..\..\User\rgb_demo\rgb_demo.c</FilePath>
             </File>
             <File>
               <FileName>beep_switch.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\beep\beep_switch.h</FilePath>
+              <FilePath>..\..\User\beep_switch\beep_switch.h</FilePath>
             </File>
             <File>
               <FileName>beep_switch.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\beep\beep_switch.c</FilePath>
+              <FilePath>..\..\User\beep_switch\beep_switch.c</FilePath>
             </File>
             <File>
               <FileName>bsp_key_exti.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\keycrl\bsp_key_exti.h</FilePath>
+              <FilePath>..\..\User\bsp_key_exti\bsp_key_exti.h</FilePath>
             </File>
             <File>
               <FileName>bsp_key_exti.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\keycrl\bsp_key_exti.c</FilePath>
+              <FilePath>..\..\User\bsp_key_exti\bsp_key_exti.c</FilePath>
             </File>
           </Files>
         </Group>
