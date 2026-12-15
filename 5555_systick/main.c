@@ -5,16 +5,18 @@
 #include "usart/bsp_usart.h"
 
 /**
-  * @brief  RGB 七色循环灯（SysTick 精准 500ms）+ USART1 串口回显
+  * @brief  RGB 红 / 绿 / 蓝 三色循环闪烁（SysTick 精准 500ms）+ USART1 串口回显
+  *
+  *  闪烁时序（循环）：
+  *    红灯亮 500ms -> 全灭 100ms -> 绿灯亮 500ms -> 全灭 100ms
+  *    -> 蓝灯亮 500ms -> 全灭 100ms -> 回到红灯……
   *
   *  功能：
   *    1) SysTick 产生 1ms 中断，g_uwTick 作为系统时基；
-  *    2) RGB 三色灯按 7 种组合循环点亮，每种颜色精准停留 500ms：
-  *       红 -> 绿 -> 蓝 -> 红+绿 -> 红+蓝 -> 绿+蓝 -> 红+绿+蓝(白)
-  *    3) K1 (PA0)  按下：暂停 / 继续 七色循环演示
-  *    4) K2 (PC13) 按下：切换蜂鸣器 SOS 求救音开 / 关
-  *    5) USART1 接收中断：调试助手发一个字符，原样回一个字符；
-  *       上电打印一次提示信息（图1中的三行英文）。
+  *    2) RGB 三色灯按 红 -> 绿 -> 蓝 依次点亮，每色精准 500ms，中间熄灭 100ms；
+  *    3) K1 (PA0)  按下：暂停 / 继续 三色循环；
+  *    4) K2 (PC13) 按下：切换蜂鸣器 SOS 求救音开 / 关；
+  *    5) USART1 接收中断：调试助手发一个字符，原样回一个字符。
   *
   *  串口参数：USART1，PA9(TX)/PA10(RX)，115200-8-N-1
   *  LED 硬件：共阳极、低电平点亮（R=PB5, G=PB0, B=PB1）
@@ -22,7 +24,8 @@
 
 /* ---------- SysTick 系统节拍 ---------- */
 #define SYSTICK_MS_TICKS         (SystemCoreClock / 1000U)  /* 1ms 重载值 */
-#define LED_COLOR_MS             500U                       /* 每色精准 500ms */
+#define LED_ON_MS                500U                       /* 每色点亮 500ms */
+#define LED_OFF_MS               100U                       /* 切换间熄灭 100ms */
 #define KEY_DEBOUNCE_MS          20U
 
 static volatile uint32_t g_uwTick = 0U;   /* 1ms 累加的系统时基 */
@@ -33,18 +36,21 @@ void SysTick_Handler(void)
     g_uwTick++;
 }
 
-/* 7 种颜色循环序列：红 / 绿 / 蓝 / 红+绿 / 红+蓝 / 绿+蓝 / 白 */
+/* 三色循环序列：红 / 绿 / 蓝（单色，不带组合色） */
 static const uint8_t s_color_seq[] =
 {
     RGB_COLOR_R,
     RGB_COLOR_G,
-    RGB_COLOR_B,
-    RGB_COLOR_RG,
-    RGB_COLOR_RB,
-    RGB_COLOR_GB,
-    RGB_COLOR_WHITE
+    RGB_COLOR_B
 };
 #define COLOR_SEQ_NUM   (sizeof(s_color_seq) / sizeof(s_color_seq[0]))
+
+/* LED 当前阶段：点亮 / 熄灭 */
+typedef enum
+{
+    LED_PHASE_ON = 0U,
+    LED_PHASE_OFF = 1U
+} LedPhase_t;
 
 /** @brief 基于 SysTick 的独立按键消抖（非阻塞，不依赖 delay.c） */
 typedef struct
@@ -59,9 +65,6 @@ static Key_Debounce_t s_key2 = {0U, 0U, 0U};
 
 /**
  * @brief  检测一次稳定的"按下"沿
- * @param  level: 当前引脚电平（1 = 按下）
- * @param  key:   按键消抖状态
- * @retval 1 = 本次检测到一次新的按下；0 = 无
  */
 static uint8_t Key_PressEvent(uint8_t level, Key_Debounce_t *key)
 {
@@ -70,19 +73,17 @@ static uint8_t Key_PressEvent(uint8_t level, Key_Debounce_t *key)
 
     if (level != key->last_level)
     {
-        /* 电平变化，重新开始计时消抖 */
         key->last_level = level;
         key->change_tick = now;
     }
     else if ((now - key->change_tick) >= KEY_DEBOUNCE_MS)
     {
-        /* 电平已稳定超过消抖时间 */
         if (level != key->stable_level)
         {
             key->stable_level = level;
             if (level == 1U)
             {
-                event = 1U;   /* 稳定的按下沿 */
+                event = 1U;
             }
         }
     }
@@ -92,23 +93,27 @@ static uint8_t Key_PressEvent(uint8_t level, Key_Debounce_t *key)
 
 int main(void)
 {
-    uint8_t  color_idx = 0U;      /* 当前颜色序号 */
-    uint8_t  demo_on = 1U;        /* 1 = 七色循环运行, 0 = 暂停 */
-    uint32_t color_tick;          /* 上次切色的时刻（ms） */
-    uint32_t prev_tick;
-    uint32_t now;
-    uint32_t dt;
+    uint8_t   color_idx = 0U;          /* 当前颜色序号：0=红 1=绿 2=蓝 */
+    LedPhase_t phase = LED_PHASE_ON;   /* 当前阶段 */
+    uint8_t   demo_on = 1U;            /* 1 = 循环运行, 0 = 暂停 */
+    uint32_t  phase_tick;              /* 本阶段开始时刻（ms） */
+    uint32_t  prev_tick;
+    uint32_t  now;
+    uint32_t  dt;
 
     /* 配置 SysTick：1ms 中断一次，作为系统时基 */
     SysTick_Config(SYSTICK_MS_TICKS);
 
-    /* 初始化各模块（不调用 Delay_Init，SysTick 由上面接管） */
+    /* 初始化各模块 */
     BEEP_Init();
     RGB_LED_Init();
     KEY_Init();
-    USART1_Init();               /* 最后初始化串口：上电打印图1的三行提示 */
+    USART1_Init();               /* 上电打印图1的三行提示 */
 
-    color_tick = g_uwTick;
+    /* 上电立即点亮红灯，不再等第一个 500ms */
+    RGB_LED_SetColor(s_color_seq[color_idx]);
+    phase = LED_PHASE_ON;
+    phase_tick = g_uwTick;
     prev_tick  = g_uwTick;
 
     while (1)
@@ -117,7 +122,7 @@ int main(void)
         dt = now - prev_tick;    /* 距上次循环经过的毫秒数 */
         prev_tick = now;
 
-        /* K1：暂停 / 继续 七色循环 */
+        /* K1：暂停 / 继续 三色循环 */
         if (Key_PressEvent(KEY1_IS_PRESSED() ? 1U : 0U, &s_key1) != 0U)
         {
             demo_on = (demo_on == 0U) ? 1U : 0U;
@@ -127,10 +132,10 @@ int main(void)
             }
             else
             {
-                /* 继续时从当前颜色重新计时 500ms */
                 color_idx = 0U;
-                color_tick = now;
                 RGB_LED_SetColor(s_color_seq[color_idx]);
+                phase = LED_PHASE_ON;
+                phase_tick = now;
             }
         }
 
@@ -140,15 +145,27 @@ int main(void)
             BEEP_Toggle();
         }
 
-        /* 精准 500ms 切换一种颜色；用 += 累加，避免 Long 时间运行漂移 */
-        if ((demo_on != 0U) && ((now - color_tick) >= LED_COLOR_MS))
+        /* 三色闪烁状态机：亮 500ms -> 灭 100ms -> 下一色 */
+        if (demo_on != 0U)
         {
-            color_tick += LED_COLOR_MS;
-            RGB_LED_SetColor(s_color_seq[color_idx]);
-            color_idx++;
-            if (color_idx >= COLOR_SEQ_NUM)
+            if ((phase == LED_PHASE_ON) && ((now - phase_tick) >= LED_ON_MS))
             {
-                color_idx = 0U;
+                /* 点亮时间到：熄灭，进入 OFF 阶段 */
+                RGB_LED_Off();
+                phase = LED_PHASE_OFF;
+                phase_tick = now;
+            }
+            else if ((phase == LED_PHASE_OFF) && ((now - phase_tick) >= LED_OFF_MS))
+            {
+                /* 熄灭时间到：切换到下一种颜色并点亮 */
+                color_idx++;
+                if (color_idx >= COLOR_SEQ_NUM)
+                {
+                    color_idx = 0U;   /* 蓝 -> 红，循环 */
+                }
+                RGB_LED_SetColor(s_color_seq[color_idx]);
+                phase = LED_PHASE_ON;
+                phase_tick = now;
             }
         }
 
