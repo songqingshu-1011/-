@@ -132,6 +132,9 @@ static void USART1_PrintDHT11Error(uint8_t err)
         case DHT11_ERR_CHECKSUM:
             USART1_SendString("DHT11 ERR: checksum\r\n");
             break;
+        case DHT11_ERR_IDLE_LOW:
+            USART1_SendString("DHT11 ERR: idle line low (check wiring)\r\n");
+            break;
         default:
             break;
     }

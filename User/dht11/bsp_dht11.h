@@ -33,6 +33,7 @@
 #define DHT11_ERR_NO_DATA_START 3U   /* 等不到第一个数据位 */
 #define DHT11_ERR_BIT_TIMEOUT   4U   /* 数据位超时 */
 #define DHT11_ERR_CHECKSUM      5U   /* 校验和错误 */
+#define DHT11_ERR_IDLE_LOW      6U   /* 总线空闲时被拉低，接线/供电异常 */
 
 typedef struct
 {

@@ -93,6 +93,14 @@ static void DHT11_PinDriveLow(void)
 }
 
 /**
+ * @brief 强推高电平 5us，让释放沿更干净（此时引脚仍为推挽输出）
+ */
+static void DHT11_PinDriveHigh(void)
+{
+    GPIO_SetBits(DHT11_GPIO_PORT, DHT11_GPIO_PIN);
+}
+
+/**
  * @brief 释放总线并切回上拉输入（用 MCU 内部上拉，短距离可不外接电阻）
  */
 static void DHT11_PinRelease(void)
@@ -144,11 +152,20 @@ uint8_t DHT11_Read(DHT11_Data_t *data)
 
     s_lastError = DHT11_ERR_NONE;
 
-    /* ---- 1. 主机起始信号：拉低 20ms（18~30ms），释放 13us（10~35us） ---- */
+    /* 总线空闲时应为上拉高电平；若为低说明接线/供电异常 */
+    if (GPIO_ReadInputDataBit(DHT11_GPIO_PORT, DHT11_GPIO_PIN) == Bit_RESET)
+    {
+        s_lastError = DHT11_ERR_IDLE_LOW;
+        return 0U;
+    }
+
+    /* ---- 1. 主机起始信号：拉低 20ms（18~30ms），释放 10~35us ---- */
     DHT11_PinDriveLow();
     DHT11_DelayUs(20000U);
+    DHT11_PinDriveHigh();     /* 强推高 5us，保证释放沿干净 */
+    DHT11_DelayUs(5U);
     DHT11_PinRelease();
-    DHT11_DelayUs(13U);
+    DHT11_DelayUs(13U);       /* 释放总时长 18us，仍在 10~35us 内 */
 
     /* ---- 2. 应答信号：低 83us + 高 87us，之后是第一个数据位的低电平 ---- */
     if (DHT11_WaitLevel(0U, 200U) == 0U)
