@@ -1,135 +1,182 @@
 #include "stm32f10x.h"
-#include "delay.h"
+#include "dht11/bsp_dht11.h"
 #include "beep/beep.h"
 #include "led/bsp_rgb_led.h"
 #include "keycrl/bsp_key.h"
+#include "usart/bsp_usart.h"
 
 /**
-  * @brief  智能手环 RGB 灯演示 + 按键控制
+  * @brief  Task08：DHT11 -> USART1 -> PC（SysTick 精准时基）
   *
   *  功能：
-  *    1) RGB 灯循环演示：红 -> 绿 -> 蓝（逐个亮）
-  *                       -> 红+绿 -> 红+蓝 -> 绿+蓝（两两结合）
-  *                       -> 红+绿+蓝（白，三色全亮）
-  *    2) K1 (PA0)  按下：切换 RGB 灯的整体亮 / 灭（全局开关）
-  *    3) K2 (PC13) 按下：切换蜂鸣器 SOS 求救音（三短三长三短）开 / 关
+  *    1) 上电打印提示后，每 2 秒读取一次 DHT11，并通过 USART1 输出：
+  *         Temp:29C Humi:16%
+  *       （温度/湿度整数部分，格式与野火多功能调试助手截图一致）
+  *    2) K1 (PA0)  按下：红 LED 亮 / 灭 切换
+  *    3) K2 (PC13) 按下：蜂鸣器 SOS 开 / 关 切换
+  *    4) 串口收到任意字符原样回显
   *
-  *  硬件：RGB LED 共阳极、低电平点亮（R=PB5, G=PB0, B=PB1）；
-  *        蜂鸣器由 NPN 三极管 Q4 驱动，PA8 高电平响、低电平静音；
-  *        K1/K2 按键按下为高电平（有 4.7K 下拉电阻）。
+  *  硬件连接：
+  *    DHT11: VCC=3.3V, GND=GND, SDA=PB12（4.7kΩ 上拉到 3.3V）
+  *    USART1: PA9(TX) -> USB 转串口 RX, PA10(RX) -> USB 转串口 TX
+  *    串口参数：115200-8-N-1
+  *    RGB LED 共阳极、低电平点亮（R=PB5, G=PB0, B=PB1）
+  *    蜂鸣器：PA8 高电平响（NPN 驱动）
+  *
+  *  说明：SysTick_Handler 由 dht11/bsp_dht11.c 提供，本文件不再定义。
   */
 
-/* 每种组合停留时间（毫秒） */
-#define RGB_STEP_MS             1000U
-/* 白色停留时间（毫秒），比其他颜色稍长 */
-#define RGB_WHITE_MS            2000U
-/* 每次切换颜色之间的全灭间隔（毫秒） */
-#define RGB_GAP_MS              200U
-/* 主循环中按键扫描的时间片（毫秒） */
-#define KEY_SCAN_SLICE_MS       20U
+#define KEY_DEBOUNCE_MS          20U
+#define DHT11_SAMPLE_PERIOD_MS   2000U
 
-/* 演示序列：颜色 + 停留时间 */
+/* 基于 SysTick 的非阻塞按键消抖 */
 typedef struct
 {
-    uint8_t  color;
-    uint16_t hold_ms;
-} RGB_DemoStep_t;
+    uint8_t  last_level;    /* 上次采样的原始电平 */
+    uint8_t  stable_level;  /* 消抖后的稳定电平 */
+    uint32_t change_tick;   /* 原始电平变化的时刻 */
+} Key_Debounce_t;
 
-static const RGB_DemoStep_t RGB_DemoSeq[] =
+static Key_Debounce_t s_key1 = {0U, 0U, 0U};
+static Key_Debounce_t s_key2 = {0U, 0U, 0U};
+
+/**
+ * @brief 检测一次稳定的按键“按下”沿（高电平）
+ */
+static uint8_t Key_PressEvent(uint8_t level, Key_Debounce_t *key)
 {
-    { RGB_COLOR_R,       RGB_STEP_MS  },  /* 逐个亮：红 */
-    { RGB_COLOR_G,       RGB_STEP_MS  },  /* 逐个亮：绿 */
-    { RGB_COLOR_B,       RGB_STEP_MS  },  /* 逐个亮：蓝 */
-    { RGB_COLOR_RG,      RGB_STEP_MS  },  /* 两两结合：红 + 绿 */
-    { RGB_COLOR_RB,      RGB_STEP_MS  },  /* 两两结合：红 + 蓝 */
-    { RGB_COLOR_GB,      RGB_STEP_MS  },  /* 两两结合：绿 + 蓝 */
-    { RGB_COLOR_WHITE,   RGB_WHITE_MS },  /* 三色全亮：红 + 绿 + 蓝 = 白 */
-};
+    uint8_t  event = 0U;
+    uint32_t now = DHT11_GetTick();
 
-#define RGB_DEMO_STEP_NUM   (sizeof(RGB_DemoSeq) / sizeof(RGB_DemoStep_t))
+    if (level != key->last_level)
+    {
+        key->last_level = level;
+        key->change_tick = now;
+    }
+    else if ((now - key->change_tick) >= KEY_DEBOUNCE_MS)
+    {
+        if (level != key->stable_level)
+        {
+            key->stable_level = level;
+            if (level == 1U)
+            {
+                event = 1U;
+            }
+        }
+    }
+
+    return event;
+}
+
+/**
+ * @brief 通过串口发送无符号十进制数（不依赖 printf 重定向）
+ */
+static void USART1_SendDec(uint32_t value)
+{
+    char    digits[10];
+    uint8_t len = 0U;
+
+    do
+    {
+        digits[len++] = (char)('0' + (value % 10U));
+        value /= 10U;
+    } while (value != 0U);
+
+    while (len > 0U)
+    {
+        USART1_SendByte((uint8_t)digits[--len]);
+    }
+}
+
+/**
+ * @brief 输出一行温湿度，格式：Temp:29C Humi:16%
+ */
+static void USART1_PrintDHT11(const DHT11_Data_t *data)
+{
+    USART1_SendString("Temp:");
+
+    if (data->temp_int < 0)
+    {
+        USART1_SendByte((uint8_t)'-');
+        USART1_SendDec((uint32_t)(-(int16_t)data->temp_int));
+    }
+    else
+    {
+        USART1_SendDec((uint32_t)data->temp_int);
+    }
+
+    USART1_SendString("C Humi:");
+    USART1_SendDec((uint32_t)data->humi_int);
+    USART1_SendString("%\r\n");
+}
 
 int main(void)
 {
-    uint8_t  step = 0U;
-    uint16_t elapsed;
-    uint8_t  led_enabled = 1U;   /* RGB 灯全局开关：1 = 允许演示, 0 = 全灭 */
+    DHT11_Data_t dht11Data;
+    uint32_t     lastSample;
+    uint32_t     prevTick;
+    uint32_t     now;
+    uint32_t     dt;
+    uint8_t      ledOn = 0U;
 
-    /* 初始化：延时、蜂鸣器（默认静音）、RGB LED、按键 */
-    Delay_Init();
+    /* DHT11_Init 内部配置 SysTick 1ms 时基与 PB12 开漏数据脚 */
+    DHT11_Init();
     BEEP_Init();
     RGB_LED_Init();
     KEY_Init();
+    USART1_Init();               /* 打印与截图一致的上电提示 */
+
+    /*
+     * 说明书要求上电后等待 2s 再读传感器，
+     * 因此第一次采样也在 2s 之后进行。
+     */
+    lastSample = DHT11_GetTick();
+    prevTick   = lastSample;
 
     while (1)
     {
-        /* 每次循环先处理按键（K1 切灯，K2 切蜂鸣器） */
-        if (KEY1_Scan() != 0U)
+        now = DHT11_GetTick();
+        dt  = now - prevTick;
+        prevTick = now;
+
+        /* K1：红灯亮 / 灭切换 */
+        if (Key_PressEvent(KEY1_IS_PRESSED() ? 1U : 0U, &s_key1) != 0U)
         {
-            led_enabled = (led_enabled == 0U) ? 1U : 0U;
-            if (led_enabled == 0U)
+            ledOn = (ledOn == 0U) ? 1U : 0U;
+            if (ledOn != 0U)
+            {
+                RGB_LED_SetColor(RGB_COLOR_R);
+            }
+            else
             {
                 RGB_LED_Off();
             }
         }
 
-        if (KEY2_Scan() != 0U)
+        /* K2：蜂鸣器 SOS 开 / 关切换 */
+        if (Key_PressEvent(KEY2_IS_PRESSED() ? 1U : 0U, &s_key2) != 0U)
         {
             BEEP_Toggle();
         }
 
-        /* 灯被 K1 关闭时，只保持全灭并继续扫描按键 */
-        if (led_enabled == 0U)
+        /* 非阻塞推进 SOS 节奏 */
+        if ((dt > 0U) && (dt <= 65535U))
         {
-            Delay_ms(KEY_SCAN_SLICE_MS);
-            BEEP_SOS_Tick(KEY_SCAN_SLICE_MS);
-            continue;
+            BEEP_SOS_Tick((uint16_t)dt);
         }
 
-        /* 点亮当前步骤的颜色 */
-        RGB_LED_SetColor(RGB_DemoSeq[step].color);
-
-        /* 分段延时保持颜色，期间持续扫描按键以便及时响应 */
-        elapsed = 0U;
-        while (elapsed < RGB_DemoSeq[step].hold_ms)
+        /* 每 2 秒读一次 DHT11（说明书最小采样间隔 2s） */
+        if ((now - lastSample) >= DHT11_SAMPLE_PERIOD_MS)
         {
-            if (KEY1_Scan() != 0U)
+            lastSample = now;
+
+            /* 校验失败时静默丢弃本次数据，等待下一个 2s 周期 */
+            if (DHT11_Read(&dht11Data) != 0U)
             {
-                led_enabled = (led_enabled == 0U) ? 1U : 0U;
-                if (led_enabled == 0U)
-                {
-                    RGB_LED_Off();
-                }
-                break;
+                USART1_PrintDHT11(&dht11Data);
             }
-
-            if (KEY2_Scan() != 0U)
-            {
-                BEEP_Toggle();
-            }
-
-            Delay_ms(KEY_SCAN_SLICE_MS);
-            BEEP_SOS_Tick(KEY_SCAN_SLICE_MS);
-            elapsed += KEY_SCAN_SLICE_MS;
-        }
-
-        if (led_enabled == 0U)
-        {
-            Delay_ms(KEY_SCAN_SLICE_MS);
-            BEEP_SOS_Tick(KEY_SCAN_SLICE_MS);
-            continue;
-        }
-
-        /* 切换到下一种颜色前先全灭一小会儿 */
-        RGB_LED_Off();
-        Delay_ms(RGB_GAP_MS);
-        BEEP_SOS_Tick(RGB_GAP_MS);
-
-        step++;
-        if (step >= RGB_DEMO_STEP_NUM)
-        {
-            step = 0U;
         }
     }
 }
 
-/*********************************************END OF FILE**********************/
+/*********************************************END OF FILE*********************************************/
