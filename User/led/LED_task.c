@@ -65,8 +65,19 @@ static void LED_Apply(uint8_t on)
 void LEDTask(void *argument)
 {
     SysCmd_t cmd;
+    uint8_t  selfTest;
 
     (void)argument;
+
+    /* 【上电自检】闪3次：能看到=LED任务在跑+PB5硬件正常；看不到=查灯/接线 */
+    for (selfTest = 0U; selfTest < 3U; selfTest++)
+    {
+        RGB_LED_SetColor(RGB_COLOR_R);   /* 红灯亮 */
+        vTaskDelay(pdMS_TO_TICKS(300U));
+        RGB_LED_Off();                   /* 灭 */
+        vTaskDelay(pdMS_TO_TICKS(300U));
+    }
+    s_ledOn = 0U;
 
     for (;;)
     {

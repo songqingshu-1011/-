@@ -3,7 +3,7 @@
 import re, io, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "iSO-STM32.uvprojx")
+SRC = os.path.join(HERE, "iSO-STM32.uvprojx.baremetal.bak")
 DST = os.path.join(HERE, "iSO-STM32-FreeRTOS.uvprojx")
 
 with io.open(SRC, "r", encoding="utf-8") as f:
@@ -62,12 +62,16 @@ groups += group("FWLB", [
     ("stm32f10x_gpio.c", 1, r"..\..\Libraries\FWlib\src\stm32f10x_gpio.c"),
     ("stm32f10x_rcc.c", 1, r"..\..\Libraries\FWlib\src\stm32f10x_rcc.c"),
 ])
+# 按用户给出的相册格式分组：FreeRTOS(内核) / PORT(移植层) / USER(main+task) / TASK(业务任务)
 groups += group("FreeRTOS", [
-    ("tasks.c", 1, r"..\..\FreeRTOS\Source\tasks.c"),
-    ("queue.c", 1, r"..\..\FreeRTOS\Source\queue.c"),
-    ("list.c", 1, r"..\..\FreeRTOS\Source\list.c"),
-    ("port.c", 1, r"..\..\FreeRTOS\Source\portable\Keil\ARMCM3\port.c"),
     ("heap_4.c", 1, r"..\..\FreeRTOS\Source\portable\MemMang\heap_4.c"),
+    ("list.c", 1, r"..\..\FreeRTOS\Source\list.c"),
+    ("queue.c", 1, r"..\..\FreeRTOS\Source\queue.c"),
+    ("tasks.c", 1, r"..\..\FreeRTOS\Source\tasks.c"),
+    ("timers.c", 1, r"..\..\FreeRTOS\Source\timers.c"),
+])
+groups += group("PORT", [
+    ("port.c", 1, r"..\..\FreeRTOS\Source\portable\Keil\ARMCM3\port.c"),
     ("portasm.s", 2, r"..\..\FreeRTOS\Source\portable\Keil\ARMCM3\portasm.s"),
 ])
 groups += group("USER", [
@@ -75,6 +79,8 @@ groups += group("USER", [
     ("task.c", 1, r"..\..\User\task.c"),
     ("app_task.h", 5, r"..\..\User\app_task.h"),
     ("FreeRTOSConfig.h", 5, r"..\..\User\FreeRTOSConfig.h"),
+])
+groups += group("TASK", [
     ("LED_task.c", 1, r"..\..\User\led\LED_task.c"),
     ("LED_task.h", 5, r"..\..\User\led\LED_task.h"),
     ("beep_task.c", 1, r"..\..\User\beep\beep_task.c"),

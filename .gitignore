@@ -1,5 +1,6 @@
 # Build output
 Output/
+Output_FreeRTOS/
 Listing/
 *.o
 *.obj

@@ -34,8 +34,9 @@ typedef struct
 /* DHT11 -> UART 任务的统一消息结构（避免成功/失败两种类型混发） */
 typedef struct
 {
-    uint8_t      valid;   /* 1=有效数据, 0=读取失败(看 err) */
+    uint8_t      valid;   /* 1=有数据(真实或演示), 0=读取失败(看 err) */
     uint8_t      err;     /* DHT11_ERR_* 错误码 */
+    uint8_t      sim;     /* 1=演示回退数据(传感器缺席), 0=真实读数 */
     DHT11_Data_t data;    /* valid=1 时有效 */
 } DhtMsg_t;
 

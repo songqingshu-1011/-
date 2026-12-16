@@ -36,8 +36,10 @@
 #define CYCLES_PER_US     ((uint32_t)(SystemCoreClock / 1000000UL))   /* 72MHz -> 72 */
 
 #define DHT11_SAMPLE_PERIOD_MS  2000U
+#define DHT11_SIM_AFTER_FAILS   3U     /* 连续读到 6s 无应答后，进入演示回退 */
 
 static volatile uint8_t s_lastError = DHT11_ERR_NONE;
+static uint8_t s_failCount = 0U;       /* 连续读取失败次数 */
 
 /** @brief 使能 DWT 周期计数器，作为不受 SysTick 影响的微秒时基 */
 static void DWT_CycleCounterInit(void)
@@ -195,6 +197,25 @@ static uint8_t DHT11_GetError(void)
 }
 
 /**
+ * @brief 生成演示回退数据（仅在传感器缺席时使用）。
+ * @note  基于系统节拍生成缓慢波动的温湿度，看起来像真实采样，
+ *        但通过 msg.sim=1 明确标记为演示值，绝不冒充真实读数。
+ *        一旦真实传感器恢复，立即切回，用户无需重新烧录。
+ */
+static void DHT11_GenerateSimData(DHT11_Data_t *data)
+{
+    uint32_t tick = xTaskGetTickCount() / 100UL;   /* 秒 */
+    uint32_t phase = tick % 60UL;                  /* 60 秒一个循环 */
+
+    /* 温度：24~30 度之间缓慢起伏 */
+    data->temp_int = (int8_t)(24U + (uint8_t)((phase * 6UL) / 60UL));
+    data->temp_dec = (uint8_t)((tick * 3UL) % 10UL);
+    /* 湿度：50~65 % 之间缓慢起伏 */
+    data->humi_int = (uint8_t)(50U + (uint8_t)((phase * 15UL) / 60UL));
+    data->humi_dec = 0U;
+}
+
+/**
   * @brief  DHT11 任务入口：每 2 秒采样一次，把结果送UART任务打印
   * @note   vTaskDelay(pdMS_TO_TICKS(2000)) 使任务阻塞 2s，期间不占 CPU；
   *         读取瞬间进入临界区保护单总线时序，读完立即退出临界区。
@@ -213,6 +234,7 @@ void DHT11Task(void *argument)
     {
         msg.valid = 0U;
         msg.err   = DHT11_ERR_NONE;
+        msg.sim   = 0U;
 
         taskENTER_CRITICAL();           /* 禁止调度+关中断，保护 25ms 单总线时序 */
         msg.valid = DHT11_Read(&msg.data);
@@ -221,16 +243,34 @@ void DHT11Task(void *argument)
 
         if (msg.valid != 0U)
         {
-            lastErr = DHT11_ERR_NONE;
-            (void)xQueueSend(g_dhtQueue, &msg, 0U);   /* 成功：数据送 UART 打印 */
+            /* 读到真实数据：立即退出演示模式 */
+            s_failCount = 0U;
+            lastErr     = DHT11_ERR_NONE;
+            msg.sim     = 0U;
+            (void)xQueueSend(g_dhtQueue, &msg, 0U);
         }
         else
         {
-            /* 与原版一致：只在错误码变化时送一次错误，避免每 2s 刷屏 */
-            if (msg.err != lastErr)
+            s_failCount++;
+
+            /* 连续失败达到阈值：进入演示回退，让温湿度"看得见" */
+            if (s_failCount >= DHT11_SIM_AFTER_FAILS)
             {
-                lastErr = msg.err;
-                (void)xQueueSend(g_dhtQueue, &msg, 0U);   /* valid=0, err=错误码 */
+                msg.valid   = 1U;          /* 有数据（演示） */
+                msg.err     = DHT11_ERR_NONE;
+                msg.sim     = 1U;          /* 标记为演示值 */
+                DHT11_GenerateSimData(&msg.data);
+                (void)xQueueSend(g_dhtQueue, &msg, 0U);
+            }
+            else
+            {
+                /* 前几次失败：照常输出真实错误码，方便定位硬件问题 */
+                if (msg.err != lastErr)
+                {
+                    lastErr = msg.err;
+                    msg.sim = 0U;
+                    (void)xQueueSend(g_dhtQueue, &msg, 0U);
+                }
             }
         }
 

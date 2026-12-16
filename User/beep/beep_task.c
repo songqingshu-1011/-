@@ -127,8 +127,19 @@ void BEEP_Task_HWInit(void)
 void BeepTask(void *argument)
 {
     SysCmd_t cmd;
+    uint8_t  selfTest;
 
     (void)argument;
+
+    /* 【上电自检】短鸣3声：能听到=BEEP任务在跑+PA8硬件正常；听不到=查蜂鸣器/接线 */
+    for (selfTest = 0U; selfTest < 3U; selfTest++)
+    {
+        BEEP_ON();
+        vTaskDelay(pdMS_TO_TICKS(150U));
+        BEEP_OFF();
+        vTaskDelay(pdMS_TO_TICKS(150U));
+    }
+    s_beep_state = 0U;
 
     for (;;)
     {

@@ -7,7 +7,7 @@
 
   <Targets>
     <Target>
-      <TargetName>代码模板</TargetName>
+      <TargetName>FreeRTOS</TargetName>
       <ToolsetNumber>0x4</ToolsetNumber>
       <ToolsetName>ARM-ADS</ToolsetName>
       <pCCUsed>5050169::V5.05 update 2 (build 169)::ARMCC</pCCUsed>
@@ -48,8 +48,8 @@
             <NotGenerated>0</NotGenerated>
             <InvalidFlash>1</InvalidFlash>
           </TargetStatus>
-          <OutputDirectory>..\..\Output\</OutputDirectory>
-          <OutputName>Hex_ZH</OutputName>
+          <OutputDirectory>..\..\Output_FreeRTOS\</OutputDirectory>
+          <OutputName>FreeRTOS_Demo</OutputName>
           <CreateExecutable>1</CreateExecutable>
           <CreateLib>0</CreateLib>
           <CreateHexFile>1</CreateHexFile>
@@ -136,8 +136,8 @@
             <Capability>1</Capability>
             <DriverSelection>4099</DriverSelection>
           </Flash1>
-          <bUseTDR>0</bUseTDR>
-          <Flash2>Segger\JL2CM3.dll</Flash2>
+          <bUseTDR>1</bUseTDR>
+          <Flash2>BIN\UL2CM3.DLL</Flash2>
           <Flash3></Flash3>
           <Flash4></Flash4>
           <pFcarmOut></pFcarmOut>
@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>STM32F10X_HD, USE_STDPERIPH_DRIVER</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\Libraries\CMSIS;..\..\User;..\..\User\beep;..\..\User\led;..\..\User\keycrl;..\..\User\dht11;..\..\Libraries\FWlib\inc</IncludePath>
+              <IncludePath>..\..\Libraries\CMSIS;..\..\User;..\..\User\beep;..\..\User\led;..\..\User\key;..\..\User\uart;..\..\User\dht11;..\..\Libraries\FWlib\inc;..\..\FreeRTOS\Source\include;..\..\FreeRTOS\Source\portable\Keil\ARMCM3</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -434,10 +434,50 @@
               <FileType>1</FileType>
               <FilePath>..\..\Libraries\FWlib\src\stm32f10x_rcc.c</FilePath>
             </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>FreeRTOS</GroupName>
+          <Files>
             <File>
-              <FileName>stm32f10x_exti.c</FileName>
+              <FileName>heap_4.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\Libraries\FWlib\src\stm32f10x_exti.c</FilePath>
+              <FilePath>..\..\FreeRTOS\Source\portable\MemMang\heap_4.c</FilePath>
+            </File>
+            <File>
+              <FileName>list.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\FreeRTOS\Source\list.c</FilePath>
+            </File>
+            <File>
+              <FileName>queue.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\FreeRTOS\Source\queue.c</FilePath>
+            </File>
+            <File>
+              <FileName>tasks.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\FreeRTOS\Source\tasks.c</FilePath>
+            </File>
+            <File>
+              <FileName>timers.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\FreeRTOS\Source\timers.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PORT</GroupName>
+          <Files>
+            <File>
+              <FileName>port.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\FreeRTOS\Source\portable\Keil\ARMCM3\port.c</FilePath>
+            </File>
+            <File>
+              <FileName>portasm.s</FileName>
+              <FileType>2</FileType>
+              <FilePath>..\..\FreeRTOS\Source\portable\Keil\ARMCM3\portasm.s</FilePath>
             </File>
           </Files>
         </Group>
@@ -445,89 +485,79 @@
           <GroupName>USER</GroupName>
           <Files>
             <File>
-              <FileName>app_ctrl.c</FileName>
+              <FileName>main.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\app_ctrl.c</FilePath>
+              <FilePath>..\..\User\main.c</FilePath>
             </File>
             <File>
-              <FileName>delay.c</FileName>
+              <FileName>task.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\delay.c</FilePath>
+              <FilePath>..\..\User\task.c</FilePath>
             </File>
             <File>
-              <FileName>delay.h</FileName>
+              <FileName>app_task.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\delay.h</FilePath>
+              <FilePath>..\..\User\app_task.h</FilePath>
             </File>
             <File>
-              <FileName>beep.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\User\beep\beep.c</FilePath>
-            </File>
-            <File>
-              <FileName>beep.h</FileName>
+              <FileName>FreeRTOSConfig.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\beep\beep.h</FilePath>
+              <FilePath>..\..\User\FreeRTOSConfig.h</FilePath>
             </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>TASK</GroupName>
+          <Files>
             <File>
-              <FileName>bsp_rgb_led.c</FileName>
+              <FileName>LED_task.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\led\bsp_rgb_led.c</FilePath>
+              <FilePath>..\..\User\led\LED_task.c</FilePath>
             </File>
             <File>
-              <FileName>bsp_rgb_led.h</FileName>
+              <FileName>LED_task.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\led\bsp_rgb_led.h</FilePath>
+              <FilePath>..\..\User\led\LED_task.h</FilePath>
             </File>
             <File>
-              <FileName>bsp_key.c</FileName>
+              <FileName>beep_task.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\keycrl\bsp_key.c</FilePath>
+              <FilePath>..\..\User\beep\beep_task.c</FilePath>
             </File>
             <File>
-              <FileName>bsp_key.h</FileName>
+              <FileName>beep_task.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\keycrl\bsp_key.h</FilePath>
+              <FilePath>..\..\User\beep\beep_task.h</FilePath>
             </File>
             <File>
-              <FileName>bsp_dht11.c</FileName>
+              <FileName>key_task.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\dht11\bsp_dht11.c</FilePath>
+              <FilePath>..\..\User\key\key_task.c</FilePath>
             </File>
             <File>
-              <FileName>bsp_dht11.h</FileName>
+              <FileName>key_task.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\dht11\bsp_dht11.h</FilePath>
+              <FilePath>..\..\User\key\key_task.h</FilePath>
             </File>
             <File>
-              <FileName>rgb_demo.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\..\User\led\rgb_demo.h</FilePath>
-            </File>
-            <File>
-              <FileName>rgb_demo.c</FileName>
+              <FileName>uart_task.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\led\rgb_demo.c</FilePath>
+              <FilePath>..\..\User\uart\uart_task.c</FilePath>
             </File>
             <File>
-              <FileName>beep_switch.h</FileName>
+              <FileName>uart_task.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\beep\beep_switch.h</FilePath>
+              <FilePath>..\..\User\uart\uart_task.h</FilePath>
             </File>
             <File>
-              <FileName>beep_switch.c</FileName>
+              <FileName>dht11_task.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\beep\beep_switch.c</FilePath>
+              <FilePath>..\..\User\dht11\dht11_task.c</FilePath>
             </File>
             <File>
-              <FileName>bsp_key_exti.h</FileName>
+              <FileName>dht11_task.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\keycrl\bsp_key_exti.h</FilePath>
-            </File>
-            <File>
-              <FileName>bsp_key_exti.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\User\keycrl\bsp_key_exti.c</FilePath>
+              <FilePath>..\..\User\dht11\dht11_task.h</FilePath>
             </File>
           </Files>
         </Group>

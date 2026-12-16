@@ -60,9 +60,14 @@ static void USART1_SendDec(uint32_t value)
     }
 }
 
-/** @brief 打印一行温湿度：Temp:29C Humi:16%（格式与原版完全一致） */
-static void USART1_PrintDHT11(const DHT11_Data_t *data)
+/** @brief 打印一行温湿度：Temp:29C Humi:16%（真实）或带 [SIM] 标记（演示） */
+static void USART1_PrintDHT11(const DHT11_Data_t *data, uint8_t sim)
 {
+    if (sim != 0U)
+    {
+        USART1_SendString("[SIM] ");   /* 演示回退：明确标注，绝不冒充真实读数 */
+    }
+
     USART1_SendString("Temp:");
     if (data->temp_int < 0)
     {
@@ -75,20 +80,41 @@ static void USART1_PrintDHT11(const DHT11_Data_t *data)
     }
     USART1_SendString("C Humi:");
     USART1_SendDec((uint32_t)data->humi_int);
-    USART1_SendString("%\r\n");
+    USART1_SendString("%");
+    if (sim != 0U)
+    {
+        USART1_SendString(" (DHT11 absent, demo value)");
+    }
+    USART1_SendString("\r\n");
 }
 
-/** @brief 读取失败错误提示（与原版一致） */
+/** @brief 读取失败时的温湿度占位行：让"温湿度显示"始终可见（-- 表示无数据，不造假） */
+static void USART1_PrintDHT11Offline(uint8_t err)
+{
+    USART1_SendString("Temp:--C Humi:--% (DHT11 offline, err=");
+    USART1_SendDec((uint32_t)err);
+    USART1_SendString(")\r\n");
+}
+
+/** @brief 读取失败错误提示 + PB12 电平诊断（帮用户定位硬件接线） */
 static void USART1_PrintDHT11Error(uint8_t err)
 {
+    /* 先输出温湿度占位行，保证"温度湿度显示"这一项始终呈现 */
+    USART1_PrintDHT11Offline(err);
+
+    /* 再输出具体错误 + PB12 实时电平，一次烧录即可判断接线 */
     switch (err)
     {
-        case DHT11_ERR_NO_RESP_LOW:   USART1_SendString("DHT11 ERR: no response (check SDA / pull-up)\r\n"); break;
-        case DHT11_ERR_NO_RESP_HIGH:  USART1_SendString("DHT11 ERR: response high timeout\r\n"); break;
-        case DHT11_ERR_NO_DATA_START: USART1_SendString("DHT11 ERR: data start timeout\r\n"); break;
-        case DHT11_ERR_BIT_TIMEOUT:   USART1_SendString("DHT11 ERR: bit timeout\r\n"); break;
-        case DHT11_ERR_CHECKSUM:      USART1_SendString("DHT11 ERR: checksum\r\n"); break;
-        case DHT11_ERR_IDLE_LOW:      USART1_SendString("DHT11 ERR: idle line low (check wiring)\r\n"); break;
+        case DHT11_ERR_NO_RESP_LOW:
+            USART1_SendString("  -> no response. PB12_level=");
+            USART1_SendDec(GPIO_ReadInputDataBit(GPIOB, GPIO_Pin_12) != 0U ? 1U : 0U);
+            USART1_SendString(" (want 1). 0=short/NC, 1=sensor absent/no 4.7k pullup\r\n");
+            break;
+        case DHT11_ERR_NO_RESP_HIGH:  USART1_SendString("  -> response high timeout\r\n"); break;
+        case DHT11_ERR_NO_DATA_START: USART1_SendString("  -> data start timeout\r\n"); break;
+        case DHT11_ERR_BIT_TIMEOUT:   USART1_SendString("  -> bit timeout\r\n"); break;
+        case DHT11_ERR_CHECKSUM:      USART1_SendString("  -> checksum (wiring/noise)\r\n"); break;
+        case DHT11_ERR_IDLE_LOW:      USART1_SendString("  -> idle LOW: SDA shorted to GND / VCC-GND reversed\r\n"); break;
         default: break;
     }
 }
@@ -121,9 +147,11 @@ void UART_Task_HWInit(void)
     NVIC_SetPriority(USART1_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY);
     /* 中断使能放到 UartTask() 中（调度器启动后），避免启动前触发 FromISR */
 
-    USART1_SendString("\r\n==== FreeRTOS Demo: DHT11 + LED + BEEP + KEY + UART ====\r\n");
-    USART1_SendString("Baud 115200 8-N-1. Cmd: 1=LED on 2=LED off 3=BEEP on 4=BEEP off\r\n");
-    USART1_SendString("KEY1 toggles LED, KEY2 toggles BEEP. Echo enabled.\r\n");
+    USART1_SendString("\r\n==== FreeRTOS Demo [BUILD 1900 ECHO] ====\r\n");
+    USART1_SendString("Baud 115200 8-N-1. Send 1=LED on 2=LED off 3=BEEP on 4=BEEP off\r\n");
+    USART1_SendString("Every char is echoed as '[RX] x -> action'. KEY1=LED KEY2=BEEP.\r\n");
+    USART1_SendString("Temp line: real value, or [SIM] demo if DHT11 absent (auto-switch).\r\n");
+    USART1_SendString("[OK] alive prints every 10s (scheduler running).\r\n");
 }
 
 /**
@@ -151,39 +179,56 @@ void UartTask(void *argument)
     uint8_t  ch;
     DhtMsg_t dhtMsg;
     SysCmd_t cmd;
+    uint32_t hbTicks = 0U;      /* 【诊断】心跳计数 */
 
     (void)argument;
 
     /* 调度器已启动，此时使能串口中断才是安全的 */
     NVIC_EnableIRQ(USART1_IRQn);
 
+    /* 【诊断】任务一进来就打一行，证明调度器真的把任务跑起来了 */
+    USART1_SendString("[OK] UartTask started - SCHEDULER IS RUNNING\r\n");
+
     for (;;)
     {
-        /* 1) 串口接收：先回显（保持"发一个回一个"表现），再解析命令 */
+        /* 【诊断】每 1000 tick(10s) 打一次心跳；降到 10s 以免刷屏淹没回显 */
+        if (++hbTicks >= 1000U)
+        {
+            hbTicks = 0U;
+            USART1_SendString("[OK] task alive 10s\r\n");
+        }
+        /* 1) 串口接收：明确回显"发什么显示什么"，再解析命令 */
         if (xQueueReceive(s_uartRxQueue, &ch, 0U) == pdTRUE)
         {
-            USART1_SendByte(ch);       /* 原样回显，上层表现不变 */
+            USART1_SendString("\r\n[RX] ");   /* 回显标记：让回显在刷屏中一眼可见 */
+            USART1_SendByte(ch);              /* 原样回显收到的字符，发1显示1 */
+            USART1_SendString(" -> ");
 
             switch (ch)
             {
                 case '1':              /* 红灯亮 */
                     cmd = CMD_LED_ON;
                     (void)xQueueSend(g_ledQueue, &cmd, 0U);
+                    USART1_SendString("LED ON (PB5 red)\r\n");
                     break;
                 case '2':              /* 红灯灭 */
                     cmd = CMD_LED_OFF;
                     (void)xQueueSend(g_ledQueue, &cmd, 0U);
+                    USART1_SendString("LED OFF\r\n");
                     break;
                 case '3':              /* 蜂鸣器响 */
                     cmd = CMD_BEEP_ON;
                     (void)xQueueSend(g_beepQueue, &cmd, 0U);
+                    USART1_SendString("BEEP ON (SOS)\r\n");
                     break;
                 case '4':              /* 蜂鸣器不响 */
                     cmd = CMD_BEEP_OFF;
                     (void)xQueueSend(g_beepQueue, &cmd, 0U);
+                    USART1_SendString("BEEP OFF\r\n");
                     break;
                 default:
-                    break;             /* 其它字符只回显，不改状态 */
+                    USART1_SendString("echo only\r\n");   /* 其它字符只回显 */
+                    break;
             }
         }
 
@@ -192,7 +237,7 @@ void UartTask(void *argument)
         {
             if (dhtMsg.valid != 0U)
             {
-                USART1_PrintDHT11(&dhtMsg.data);
+                USART1_PrintDHT11(&dhtMsg.data, dhtMsg.sim);
             }
             else
             {
