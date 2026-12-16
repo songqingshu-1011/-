@@ -95,8 +95,19 @@ void vPortValidateInterruptPriority( void )
     uint8_t  ucCurrentPriority;
 
     __asm { MRS ulCurrentInterrupt, IPSR }
-    ucCurrentPriority = ( uint8_t )( ulCurrentInterrupt & 0x1FFUL );
-    configASSERT( ucCurrentPriority >= ucMaxSysCallPriority );
+    ulCurrentInterrupt &= 0x1FFUL;
+
+    /* 仅外部中断(编号>=16)受 FromISR API 约束；系统异常(<=15)无此限制 */
+    if( ulCurrentInterrupt >= 16UL )
+    {
+        /* NVIC IP 寄存器基址 0xE000E400，每个外部中断占 1 字节。
+         * 本工程 configPRIO_BITS=4，优先级在字节中左移 4 位存放：
+         * USART1 设为数值优先级 5 => IP 字节 = 0x50。 */
+        ucCurrentPriority = *( ( volatile uint8_t * )( 0xE000E400UL + ( ulCurrentInterrupt - 16UL ) ) );
+        /* 右移 4 位还原为数值优先级后比较；数值 >=5 才允许调用 FromISR API。
+         * 校验只读寄存器、不修改 BASEPRI，避免屏蔽泄漏。 */
+        configASSERT( ( ucCurrentPriority >> 4 ) >= ucMaxSysCallPriority );
+    }
 }
 /*-----------------------------------------------------------*/
 

@@ -43,6 +43,10 @@ extern void vPortExitCritical( void );
 #define portENTER_CRITICAL()       vPortEnterCritical()
 #define portEXIT_CRITICAL()        vPortExitCritical()
 
+/* FromISR 临界区：raise 返回进入前的 BASEPRI，退出时原样恢复，避免中断屏蔽泄漏 */
+#define portSET_INTERRUPT_MASK_FROM_ISR()          ulPortRaiseBASEPRI()
+#define portCLEAR_INTERRUPT_MASK_FROM_ISR( x )     vPortSetBASEPRI( ( x ) )
+
 /*---------- 任务切换 / 调度相关 ----------*/
 extern void vPortYield( void );
 #define portYIELD()  vPortYield()
@@ -130,7 +134,15 @@ static __forceinline BaseType_t xPortIsInsideInterrupt( void )
     return xReturn;
 }
 
-#define portASSERT_IF_INTERRUPT_PRIORITY_INVALID()  configASSERT( ( ulPortRaiseBASEPRI() == 0 ) || ( xPortIsInsideInterrupt() != pdFALSE ) )
+/*
+ * 【关键修复】旧写法 configASSERT((ulPortRaiseBASEPRI()==0)||...) 有严重副作用：
+ *   ulPortRaiseBASEPRI() 会把 BASEPRI 抬到 configMAX_SYSCALL_INTERRUPT_PRIORITY(0x50)
+ *   却不恢复。串口中断调用 xQueueSendFromISR 触发本宏后，BASEPRI 永久停在 0x50，
+ *   屏蔽 SysTick/PendSV/USART1，调度器冻结 —— 表现为"发1发不上去"。
+ *   改为调用 port.c 中无副作用的校验函数，只判断、不改 BASEPRI。
+ */
+extern void vPortValidateInterruptPriority( void );
+#define portASSERT_IF_INTERRUPT_PRIORITY_INVALID()  vPortValidateInterruptPriority()
 
 /*---------- 前导零计数（优化选任务用，本工程 configUSE_PORT_OPTIMISED_TASK_SELECTION=0，保留接口） ----------*/
 #define portGET_HIGHEST_PRIORITY( uxTopPriority, uxReadyPriorities )  uxTopPriority = ( 31UL - ( uint32_t ) __clz( uxReadyPriorities ) )
