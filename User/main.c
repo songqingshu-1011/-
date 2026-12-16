@@ -110,6 +110,33 @@ static void USART1_PrintDHT11(const DHT11_Data_t *data)
     USART1_SendString("%\r\n");
 }
 
+/**
+ * @brief 读取失败时输出错误提示，便于定位接线问题（读取成功时不会打印）
+ */
+static void USART1_PrintDHT11Error(uint8_t err)
+{
+    switch (err)
+    {
+        case DHT11_ERR_NO_RESP_LOW:
+            USART1_SendString("DHT11 ERR: no response (check SDA / pull-up)\r\n");
+            break;
+        case DHT11_ERR_NO_RESP_HIGH:
+            USART1_SendString("DHT11 ERR: response high timeout\r\n");
+            break;
+        case DHT11_ERR_NO_DATA_START:
+            USART1_SendString("DHT11 ERR: data start timeout\r\n");
+            break;
+        case DHT11_ERR_BIT_TIMEOUT:
+            USART1_SendString("DHT11 ERR: bit timeout\r\n");
+            break;
+        case DHT11_ERR_CHECKSUM:
+            USART1_SendString("DHT11 ERR: checksum\r\n");
+            break;
+        default:
+            break;
+    }
+}
+
 int main(void)
 {
     DHT11_Data_t dht11Data;
@@ -117,6 +144,8 @@ int main(void)
     uint32_t     prevTick;
     uint32_t     now;
     uint32_t     dt;
+    uint8_t      err;
+    uint8_t      lastErr = 0U;
     uint8_t      ledOn = 0U;
 
     /* DHT11_Init 内部配置 SysTick 1ms 时基与 PB12 开漏数据脚 */
@@ -170,10 +199,20 @@ int main(void)
         {
             lastSample = now;
 
-            /* 校验失败时静默丢弃本次数据，等待下一个 2s 周期 */
             if (DHT11_Read(&dht11Data) != 0U)
             {
+                lastErr = DHT11_ERR_NONE;
                 USART1_PrintDHT11(&dht11Data);
+            }
+            else
+            {
+                /* 只在错误码变化时打印一次，避免每 2s 刷屏 */
+                err = DHT11_GetError();
+                if (err != lastErr)
+                {
+                    lastErr = err;
+                    USART1_PrintDHT11Error(err);
+                }
             }
         }
     }

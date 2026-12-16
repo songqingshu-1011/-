@@ -9,7 +9,7 @@
  * 硬件连接（野火指南者 STM32F103VET6）：
  *   DHT11 VCC -> 3.3V
  *   DHT11 GND -> GND
- *   DHT11 SDA -> PB12（单总线数据脚，需 4.7kΩ 上拉到 3.3V）
+ *   DHT11 SDA -> PB12（单总线数据脚；空闲用内部上拉，线长 > 1m 建议外接 4.7kΩ）
  *   DHT11 NC  -> 悬空
  *
  * 说明书关键时序：
@@ -26,6 +26,14 @@
 #define DHT11_GPIO_CLK       RCC_APB2Periph_GPIOB
 #define DHT11_GPIO_PIN       GPIO_Pin_12
 
+/* 读取失败错误码（用于串口定位硬件问题） */
+#define DHT11_ERR_NONE          0U
+#define DHT11_ERR_NO_RESP_LOW   1U   /* 等不到传感器应答低电平 */
+#define DHT11_ERR_NO_RESP_HIGH  2U   /* 等不到应答高电平结束 */
+#define DHT11_ERR_NO_DATA_START 3U   /* 等不到第一个数据位 */
+#define DHT11_ERR_BIT_TIMEOUT   4U   /* 数据位超时 */
+#define DHT11_ERR_CHECKSUM      5U   /* 校验和错误 */
+
 typedef struct
 {
     uint8_t  humi_int;   /* 湿度整数部分，%RH */
@@ -36,6 +44,7 @@ typedef struct
 
 void     DHT11_Init(void);
 uint8_t  DHT11_Read(DHT11_Data_t *data);   /* 1 = 读取成功且校验通过，0 = 失败 */
+uint8_t  DHT11_GetError(void);             /* 返回上面的 DHT11_ERR_* 错误码 */
 uint32_t DHT11_GetTick(void);              /* SysTick 提供的 1ms 系统时基 */
 
 #endif /* __BSP_DHT11_H */

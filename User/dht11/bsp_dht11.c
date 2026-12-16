@@ -10,6 +10,7 @@
 #define DHT11_CYCLES_PER_US   ((uint32_t)(SystemCoreClock / 1000000U)) /* 72MHz -> 72 */
 
 static volatile uint32_t s_tickMs = 0U;
+static volatile uint8_t  s_lastError = DHT11_ERR_NONE;
 
 /** @brief SysTick 中断服务函数：1ms 累加一次 */
 void SysTick_Handler(void)
@@ -77,28 +78,49 @@ static uint8_t DHT11_WaitLevel(uint8_t level, uint32_t timeoutUs)
 }
 
 /**
+ * @brief 主机强推低电平（起始信号）
+ */
+static void DHT11_PinDriveLow(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+
+    GPIO_InitStructure.GPIO_Pin   = DHT11_GPIO_PIN;
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(DHT11_GPIO_PORT, &GPIO_InitStructure);
+
+    GPIO_ResetBits(DHT11_GPIO_PORT, DHT11_GPIO_PIN);
+}
+
+/**
+ * @brief 释放总线并切回上拉输入（用 MCU 内部上拉，短距离可不外接电阻）
+ */
+static void DHT11_PinRelease(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+
+    GPIO_InitStructure.GPIO_Pin   = DHT11_GPIO_PIN;
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_IPU;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(DHT11_GPIO_PORT, &GPIO_InitStructure);
+}
+
+/**
  * @brief 初始化 SysTick 时基与 DHT11 数据引脚
  */
 void DHT11_Init(void)
 {
-    GPIO_InitTypeDef GPIO_InitStructure;
-
     /* 1ms 系统时基：72MHz / 1000 = 72000 ticks */
     (void)SysTick_Config(DHT11_MS_TICKS);
 
     RCC_APB2PeriphClockCmd(DHT11_GPIO_CLK, ENABLE);
 
     /*
-     * 开漏输出 + 外部 4.7kΩ 上拉：
-     *   输出低电平 -> 主机拉低总线
-     *   输出高电平 -> 释放总线，由上拉电阻拉高，同时可读输入电平
+     * 空闲时为上拉输入（总线高电平）。
+     * 读取时临时切换为推挽输出低电平发起始信号，随后立刻切回上拉输入释放总线。
+     * 这样即使没有外接 4.7kΩ，也能靠 MCU 内部上拉工作（长线仍建议外接）。
      */
-    GPIO_InitStructure.GPIO_Pin   = DHT11_GPIO_PIN;
-    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_OD;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
-    GPIO_Init(DHT11_GPIO_PORT, &GPIO_InitStructure);
-
-    GPIO_SetBits(DHT11_GPIO_PORT, DHT11_GPIO_PIN);   /* 空闲时释放总线为高 */
+    DHT11_PinRelease();
 }
 
 /**
@@ -116,26 +138,32 @@ uint8_t DHT11_Read(DHT11_Data_t *data)
 
     if (data == (DHT11_Data_t *)0)
     {
+        s_lastError = DHT11_ERR_NO_RESP_LOW;
         return 0U;
     }
 
+    s_lastError = DHT11_ERR_NONE;
+
     /* ---- 1. 主机起始信号：拉低 20ms（18~30ms），释放 13us（10~35us） ---- */
-    GPIO_ResetBits(DHT11_GPIO_PORT, DHT11_GPIO_PIN);
+    DHT11_PinDriveLow();
     DHT11_DelayUs(20000U);
-    GPIO_SetBits(DHT11_GPIO_PORT, DHT11_GPIO_PIN);
+    DHT11_PinRelease();
     DHT11_DelayUs(13U);
 
     /* ---- 2. 应答信号：低 83us + 高 87us，之后是第一个数据位的低电平 ---- */
     if (DHT11_WaitLevel(0U, 200U) == 0U)
     {
+        s_lastError = DHT11_ERR_NO_RESP_LOW;
         return 0U;
     }
     if (DHT11_WaitLevel(1U, 100U) == 0U)
     {
+        s_lastError = DHT11_ERR_NO_RESP_HIGH;
         return 0U;
     }
     if (DHT11_WaitLevel(0U, 100U) == 0U)
     {
+        s_lastError = DHT11_ERR_NO_DATA_START;
         return 0U;
     }
 
@@ -145,6 +173,7 @@ uint8_t DHT11_Read(DHT11_Data_t *data)
         /* 当前位的低电平（典型 54us）结束，总线变高 */
         if (DHT11_WaitLevel(1U, 100U) == 0U)
         {
+            s_lastError = DHT11_ERR_BIT_TIMEOUT;
             return 0U;
         }
 
@@ -153,6 +182,7 @@ uint8_t DHT11_Read(DHT11_Data_t *data)
         /* 测量高电平宽度：23~27us 为 0，68~74us 为 1 */
         if (DHT11_WaitLevel(0U, 100U) == 0U)
         {
+            s_lastError = DHT11_ERR_BIT_TIMEOUT;
             return 0U;
         }
         highUs = DHT11_UsNow() - t0;
@@ -165,11 +195,12 @@ uint8_t DHT11_Read(DHT11_Data_t *data)
     }
 
     /* 通信结束，释放总线 */
-    GPIO_SetBits(DHT11_GPIO_PORT, DHT11_GPIO_PIN);
+    DHT11_PinRelease();
 
     /* ---- 4. 校验：湿度高 + 湿度低 + 温度高 + 温度低 = 校验字节 ---- */
     if ((uint8_t)(buf[0] + buf[1] + buf[2] + buf[3]) != buf[4])
     {
+        s_lastError = DHT11_ERR_CHECKSUM;
         return 0U;
     }
 
@@ -188,6 +219,12 @@ uint8_t DHT11_Read(DHT11_Data_t *data)
     data->temp_dec = (uint8_t)(buf[3] & 0x7FU);
 
     return 1U;
+}
+
+/** @brief 返回最近一次读取失败的错误码 */
+uint8_t DHT11_GetError(void)
+{
+    return s_lastError;
 }
 
 /*********************************************END OF FILE*********************************************/
